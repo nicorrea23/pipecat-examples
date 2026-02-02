@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Call Dashboard</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f5f5; color: #333; }
+  .container { max-width: 960px; margin: 0 auto; padding: 20px; }
+  h1 { margin-bottom: 20px; font-size: 24px; }
+  .back-btn { cursor: pointer; color: #2563eb; border: none; background: none; font-size: 14px; margin-bottom: 16px; padding: 0; }
+  .back-btn:hover { text-decoration: underline; }
+
+  /* Call list */
+  .call-list table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+  .call-list th, .call-list td { padding: 12px 16px; text-align: left; border-bottom: 1px solid #eee; }
+  .call-list th { background: #f9fafb; font-weight: 600; font-size: 13px; color: #666; text-transform: uppercase; }
+  .call-list td { font-size: 14px; }
+  .call-list tr:hover td { background: #f0f7ff; cursor: pointer; }
+  .status { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 12px; font-weight: 600; }
+  .status.active { background: #dcfce7; color: #166534; }
+  .status.ended { background: #e5e7eb; color: #374151; }
+  .status.paused { background: #fef3c7; color: #92400e; }
+  .status.completada { background: #dcfce7; color: #166534; }
+  .status.pendiente { background: #fef3c7; color: #92400e; }
+  .status.escalada { background: #fee2e2; color: #991b1b; }
+
+  /* Transcript view */
+  .transcript-view { display: none; }
+  .call-info { background: #fff; padding: 16px; border-radius: 8px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+  .call-info span { margin-right: 24px; font-size: 14px; color: #555; }
+  .messages { background: #fff; border-radius: 8px; padding: 16px; min-height: 300px; max-height: 500px; overflow-y: auto; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+  .msg { margin-bottom: 12px; max-width: 80%; }
+  .msg.user { margin-left: auto; }
+  .msg.assistant { margin-right: auto; }
+  .msg .bubble { padding: 10px 14px; border-radius: 12px; font-size: 14px; line-height: 1.5; }
+  .msg.user .bubble { background: #2563eb; color: #fff; border-bottom-right-radius: 4px; }
+  .msg.assistant .bubble { background: #f3f4f6; color: #333; border-bottom-left-radius: 4px; }
+  .msg .meta { font-size: 11px; color: #999; margin-top: 4px; padding: 0 4px; }
+  .msg.user .meta { text-align: right; }
+  .channel-tag { font-size: 10px; padding: 1px 6px; border-radius: 8px; margin-left: 6px; }
+  .channel-tag.voice { background: #fef3c7; color: #92400e; }
+  .channel-tag.chat { background: #dbeafe; color: #1e40af; }
+
+  /* Chat input */
+  .chat-input { display: flex; gap: 8px; margin-top: 16px; }
+  .chat-input input { flex: 1; padding: 12px 16px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px; outline: none; }
+  .chat-input input:focus { border-color: #2563eb; }
+  .chat-input button { padding: 12px 24px; background: #2563eb; color: #fff; border: none; border-radius: 8px; font-size: 14px; cursor: pointer; }
+  .chat-input button:hover { background: #1d4ed8; }
+  .chat-input button:disabled { background: #93c5fd; cursor: not-allowed; }
+  .call-btn { padding: 12px 24px; background: #16a34a; color: #fff; border: none; border-radius: 8px; font-size: 14px; cursor: pointer; }
+  .call-btn:hover { background: #15803d; }
+  .call-btn:disabled { background: #86efac; cursor: not-allowed; }
+  .call-status-msg { font-size: 13px; color: #16a34a; margin-left: 12px; display: none; }
+  .no-calls { text-align: center; padding: 40px; color: #999; }
+
+  /* Summary block */
+  .summary-box { background: #eff6ff; border-left: 4px solid #2563eb; padding: 12px 16px; border-radius: 4px; margin-bottom: 16px; font-size: 14px; line-height: 1.6; color: #1e3a5f; white-space: pre-wrap; }
+  .summary-box h3 { font-size: 13px; text-transform: uppercase; color: #2563eb; margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Call Dashboard</h1>
+
+  <div class="call-list" id="callList">
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Call SID</th>
+          <th>To</th>
+          <th>From</th>
+          <th>Started</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody id="callsBody"></tbody>
+    </table>
+  </div>
+
+  <div class="transcript-view" id="transcriptView">
+    <button class="back-btn" onclick="showCallList()">&larr; Back to calls</button>
+    <div class="call-info" id="callInfo"></div>
+    <div class="summary-box" id="summaryBox" style="display:none"><h3>Resumen de conversacion</h3><span id="summaryText"></span></div>
+    <div class="messages" id="messagesContainer"></div>
+    <div class="chat-input">
+      <input type="text" id="chatInput" placeholder="Continue the conversation..." onkeydown="if(event.key==='Enter')sendChat()">
+      <button id="sendBtn" onclick="sendChat()">Send</button>
+      <button class="call-btn" id="callBtn" onclick="resumeCall()">Call</button>
+      <span class="call-status-msg" id="callStatus"></span>
+    </div>
+  </div>
+</div>
+
+<script>
+let currentCallId = null;
+
+async function loadCalls() {
+  const res = await fetch('/api/calls');
+  const calls = await res.json();
+  const tbody = document.getElementById('callsBody');
+  if (calls.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" class="no-calls">No calls yet</td></tr>';
+    return;
+  }
+  tbody.innerHTML = calls.map(c => `
+    <tr onclick="loadTranscript(${c.id})">
+      <td>${c.id}</td>
+      <td title="${c.call_sid}">${c.call_sid ? c.call_sid.substring(0, 16) + '...' : '-'}</td>
+      <td>${c.to_number || '-'}</td>
+      <td>${c.from_number || '-'}</td>
+      <td>${formatDate(c.started_at)}</td>
+      <td><span class="status ${c.status}">${c.status}</span></td>
+    </tr>
+  `).join('');
+}
+
+async function loadTranscript(callId) {
+  currentCallId = callId;
+  const res = await fetch(`/api/calls/${callId}`);
+  const data = await res.json();
+  const call = data.call;
+
+  document.getElementById('callInfo').innerHTML = `
+    <span><b>Call SID:</b> ${call.call_sid || '-'}</span>
+    <span><b>To:</b> ${call.to_number || '-'}</span>
+    <span><b>From:</b> ${call.from_number || '-'}</span>
+    <span><b>Status:</b> ${call.status}</span>
+  `;
+
+  // Show summary if available
+  const summaryBox = document.getElementById('summaryBox');
+  const summaryText = document.getElementById('summaryText');
+  if (call.summary) {
+    summaryText.textContent = call.summary;
+    summaryBox.style.display = 'block';
+  } else {
+    summaryBox.style.display = 'none';
+  }
+
+  renderMessages(data.messages);
+  document.getElementById('callList').style.display = 'none';
+  document.getElementById('transcriptView').style.display = 'block';
+  document.getElementById('chatInput').focus();
+}
+
+function renderMessages(messages) {
+  const container = document.getElementById('messagesContainer');
+  container.innerHTML = messages.map(m => `
+    <div class="msg ${m.role}">
+      <div class="bubble">${escapeHtml(m.content)}</div>
+      <div class="meta">
+        ${m.role === 'user' ? 'Cliente' : 'Sofia'}
+        <span class="channel-tag ${m.channel}">${m.channel}</span>
+        ${formatTime(m.timestamp)}
+      </div>
+    </div>
+  `).join('');
+  container.scrollTop = container.scrollHeight;
+}
+
+async function sendChat() {
+  const input = document.getElementById('chatInput');
+  const btn = document.getElementById('sendBtn');
+  const msg = input.value.trim();
+  if (!msg || !currentCallId) return;
+
+  input.value = '';
+  btn.disabled = true;
+
+  // Add user message immediately
+  appendMessage('user', msg, 'chat');
+
+  try {
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ call_id: currentCallId, message: msg }),
+    });
+    const data = await res.json();
+    appendMessage('assistant', data.response, 'chat');
+  } catch (e) {
+    appendMessage('assistant', 'Error: could not get response', 'chat');
+  }
+
+  btn.disabled = false;
+  input.focus();
+}
+
+function appendMessage(role, content, channel) {
+  const container = document.getElementById('messagesContainer');
+  const div = document.createElement('div');
+  div.className = `msg ${role}`;
+  div.innerHTML = `
+    <div class="bubble">${escapeHtml(content)}</div>
+    <div class="meta">
+      ${role === 'user' ? 'Cliente' : 'Sofia'}
+      <span class="channel-tag ${channel}">${channel}</span>
+      ${formatTime(new Date().toISOString())}
+    </div>
+  `;
+  container.appendChild(div);
+  container.scrollTop = container.scrollHeight;
+}
+
+async function resumeCall() {
+  if (!currentCallId) return;
+  const btn = document.getElementById('callBtn');
+  const status = document.getElementById('callStatus');
+  btn.disabled = true;
+  status.style.display = 'inline';
+  status.textContent = 'Calling...';
+
+  try {
+    const res = await fetch('/api/call', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ call_id: currentCallId }),
+    });
+    const data = await res.json();
+    if (data.error) {
+      status.textContent = 'Error: ' + data.error;
+      status.style.color = '#dc2626';
+    } else {
+      status.textContent = 'Call initiated - answer your phone!';
+      status.style.color = '#16a34a';
+    }
+  } catch (e) {
+    status.textContent = 'Failed to initiate call';
+    status.style.color = '#dc2626';
+  }
+
+  btn.disabled = false;
+  setTimeout(() => { status.style.display = 'none'; }, 5000);
+}
+
+function showCallList() {
+  document.getElementById('callList').style.display = 'block';
+  document.getElementById('transcriptView').style.display = 'none';
+  currentCallId = null;
+  loadCalls();
+}
+
+function formatDate(d) {
+  if (!d) return '-';
+  return new Date(d).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' });
+}
+
+function formatTime(d) {
+  if (!d) return '';
+  return new Date(d).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' });
+}
+
+function escapeHtml(text) {
+  const d = document.createElement('div');
+  d.textContent = text;
+  return d.innerHTML;
+}
+
+loadCalls();
+</script>
+</body>
+</html>

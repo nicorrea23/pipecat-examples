@@ -5,6 +5,7 @@
 #
 
 import os
+from typing import Optional
 
 from fastapi import HTTPException, Request
 from loguru import logger
@@ -22,10 +23,14 @@ class DialoutRequest(BaseModel):
     Attributes:
         to_number (str): The phone number to dial (E.164 format recommended).
         from_number (str): The Twilio phone number to call from (E.164 format).
+        context (dict, optional): Call-specific context used to render the system prompt.
+        system_prompt (str, optional): Optional prompt template override for this call.
     """
 
     to_number: str
     from_number: str
+    context: Optional[dict[str, object]] = None
+    system_prompt: Optional[str] = None
 
 
 class TwilioCallResult(BaseModel):
@@ -47,11 +52,13 @@ class DialoutResponse(BaseModel):
         call_sid (str): The unique call SID of the initiated call.
         status (str): The status of the call initiation (e.g., "call_initiated").
         to_number (str): The phone number that was dialed.
+        call_id (int, optional): Internal call id used across voice and chat.
     """
 
     call_sid: str
     status: str
     to_number: str
+    call_id: Optional[int] = None
 
 
 class TwimlRequest(BaseModel):
@@ -60,10 +67,12 @@ class TwimlRequest(BaseModel):
     Attributes:
         to_number (str): The phone number being called.
         from_number (str): The phone number calling from.
+        call_id (str, optional): Existing call ID to resume conversation.
     """
 
     to_number: str
     from_number: str
+    call_id: Optional[str] = None
 
 
 async def dialout_request_from_request(request: Request) -> DialoutRequest:
@@ -197,6 +206,10 @@ def generate_twiml(twiml_request: TwimlRequest) -> str:
     # These will be available in the WebSocket 'start' message
     stream.parameter(name="to_number", value=twiml_request.to_number)
     stream.parameter(name="from_number", value=twiml_request.from_number)
+
+    # Pass call_id to resume existing conversation
+    if twiml_request.call_id:
+        stream.parameter(name="call_id", value=twiml_request.call_id)
 
     # Add Pipecat Cloud service host for production
     if os.getenv("ENV") == "production":
